@@ -68,7 +68,7 @@ class CastService : Service(), ConnectChecker {
             val s = RtspServerStream(this, PORT, this, ScreenSource(applicationContext, mp), InternalAudioSource(mp))
             // Débit d'images constant même si l'écran ne bouge pas
             s.getGlInterface().setForceRender(true, 30)
-            val ok = s.prepareVideo(1280, 720, 4_000_000, 30) && s.prepareAudio(48000, true, 128_000)
+            val ok = s.prepareVideo(1920, 1080, 12_000_000, 30, 1) && s.prepareAudio(48000, true, 128_000)
             if (!ok) throw IllegalStateException("Encodeur non supporté")
             s.startStream()
             stream = s
