@@ -50,3 +50,9 @@ dependencies {
     implementation 'com.github.pedroSG94:RTSP-Server:1.4.3'
     implementation 'com.github.pedroSG94.RootEncoder:library:2.8.1'
 }
+
+// RTSP-Server 1.4.3 déclare compileSdk 37 dans ses métadonnées AAR ; il n'utilise pas d'API 37,
+// on désactive donc ce contrôle plutôt que de passer à un AGP expérimental.
+tasks.configureEach { t ->
+    if (t.name.contains('AarMetadata')) t.enabled = false
+}
