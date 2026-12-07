@@ -6,11 +6,12 @@ Installation / mise à jour sur le NAS :
     https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
   sudo systemctl restart telecommande-tv
 """
-import http.server, os, subprocess, threading
+import http.server, os, subprocess, threading, urllib.request
 
 FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
 JETON = os.environ.get("JETON", "")
+NAS_BOUTON = os.environ.get("NAS_BOUTON", "http://100.67.8.41:8095")
 MIROIR = os.environ.get("MIROIR_ACTIVITE", "com.amazon.cast.sink/.DisplayMirroringSinkActivity")
 
 TOUCHES = {
@@ -214,8 +215,14 @@ class H(http.server.BaseHTTPRequestHandler):
             msg = "Recopie prête : touche « Caster » sur le téléphone." if ok else sortie
             return self._rep(200 if ok else 502, msg.encode())
         if self.path == "/parametres":
-            ok, _ = shell("am", "start", "-a", "android.settings.SETTINGS")
-            return self._rep(200 if ok else 502)
+            # Même route que le raccourci HTTP Shortcuts (nas-bouton), qui marche déjà
+            try:
+                req = urllib.request.Request(NAS_BOUTON + "/firestick-reglages", data=b"",
+                                             method="POST", headers={"X-Jeton": JETON})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return self._rep(200 if r.status == 200 else 502)
+            except Exception as e:
+                return self._rep(502, str(e).encode())
         self._rep(404)
 
 
