@@ -6,12 +6,13 @@ Installation / mise à jour sur le NAS :
     https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
   sudo systemctl restart telecommande-tv
 """
-import http.server, os, subprocess, threading, urllib.request
+import http.server, os, re, subprocess, threading, urllib.request
 
 FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
 JETON = os.environ.get("JETON", "")
 NAS_BOUTON = os.environ.get("NAS_BOUTON", "http://100.67.8.41:8095")
+VLC = os.environ.get("VLC_PAQUET", "org.videolan.vlc")
 MIROIR = os.environ.get("MIROIR_ACTIVITE", "com.amazon.cast.sink/.DisplayMirroringSinkActivity")
 
 TOUCHES = {
@@ -143,7 +144,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
 <div class="txt"><input id="t" placeholder="Texte à envoyer" enterkeyhint="send"><button id="env">@envoyer@</button></div>
 <div class="bas">
  <button class="miroir" id="reglages">@reglages@<span>Paramètres</span></button>
- <button class="miroir" id="miroir">@cast@<span>Recopie</span></button>
+ <button class="miroir" id="miroir">@cast@<span id="lcast">Caster</span></button>
 </div>
 <div id="etat"></div>
 </div>
@@ -169,7 +170,10 @@ function envoyer(){ if(champ.value){post('/texte',champ.value);champ.value='';} 
 document.getElementById('env').onclick=envoyer;
 champ.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();envoyer();}});
 document.getElementById('reglages').onclick=()=>post('/parametres');
-document.getElementById('miroir').onclick=()=>{etat.style.color='#9a9ba6';etat.textContent='Ouverture de la recopie…';
+window.etatCast=function(on){document.getElementById('lcast').textContent=on?'Arrêter':'Caster';
+  document.getElementById('miroir').style.borderColor=on?'var(--acc)':'';document.getElementById('miroir').style.color=on?'var(--acc)':'';};
+document.getElementById('miroir').onclick=()=>{
+  if(window.FireApp){FireApp.caster();return;}etat.style.color='#9a9ba6';etat.textContent='Ouverture de la recopie…';
   post('/miroir','',true).then(()=>{setTimeout(()=>{etat.style.color='';},4000)});};
 </script></body></html>"""
 
@@ -214,6 +218,15 @@ class H(http.server.BaseHTTPRequestHandler):
             ok, sortie = shell("am", "start", "-n", MIROIR)
             msg = "Recopie prête : touche « Caster » sur le téléphone." if ok else sortie
             return self._rep(200 if ok else 502, msg.encode())
+        if self.path == "/caster":
+            url = corps.strip()
+            if not re.fullmatch(r"rtsp://\d{1,3}(\.\d{1,3}){3}:\d{2,5}/", url):
+                return self._rep(400, b"URL invalide")
+            ok, sortie = shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url, "-p", VLC)
+            return self._rep(200 if ok else 502, sortie.encode())
+        if self.path == "/caster-stop":
+            ok, _ = shell("am", "force-stop", VLC)
+            return self._rep(200 if ok else 502)
         if self.path == "/parametres":
             # Même route que le raccourci HTTP Shortcuts (nas-bouton), qui marche déjà
             try:
