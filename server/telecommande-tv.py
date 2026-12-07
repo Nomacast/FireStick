@@ -12,7 +12,7 @@ FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
 JETON = os.environ.get("JETON", "")
 NAS_BOUTON = os.environ.get("NAS_BOUTON", "http://100.67.8.41:8095")
-LANCEUR = os.environ.get("LANCEUR", "com.spocky.projengmenu")  # Projectivy
+LANCEUR = os.environ.get("LANCEUR", "com.spocky.projengmenu/.ui.home.MainActivity")  # Projectivy
 VLC = os.environ.get("VLC_PAQUET", "org.videolan.vlc")
 MIROIR = os.environ.get("MIROIR_ACTIVITE", "com.amazon.cast.sink/.DisplayMirroringSinkActivity")
 
@@ -211,9 +211,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self._rep(404)
             if code == 3 and LANCEUR:
                 # Accueil → Projectivy (la touche Home injectée par ADB ouvre l'accueil Amazon)
-                ok, _ = shell(
-                    f'c=$(cmd package resolve-activity --brief -c android.intent.category.LEANBACK_LAUNCHER {LANCEUR} | tail -n1); '
-                    f'[ -n "$c" ] && am start -n "$c" || input keyevent 3')
+                ok, _ = shell("am", "start", "-n", LANCEUR)
             else:
                 ok, _ = shell("input", "keyevent", str(code))
             return self._rep(200 if ok else 502)
