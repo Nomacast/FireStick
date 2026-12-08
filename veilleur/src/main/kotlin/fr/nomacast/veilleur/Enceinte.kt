@@ -25,6 +25,7 @@ class Enceinte : BroadcastReceiver() {
 
     override fun onReceive(ctx: Context, intent: Intent) {
         Gardien.demarrer(ctx)   // au cas où le gardien ne tournerait pas encore
+        contexte = ctx.applicationContext
         val attente = goAsync()
         @Suppress("DEPRECATION")
         val bt = BluetoothAdapter.getDefaultAdapter()
@@ -56,6 +57,7 @@ class Enceinte : BroadcastReceiver() {
     }
 
     private fun connecter(bt: BluetoothAdapter, a2dp: BluetoothA2dp, mac: String) {
+        memoriser(mac)
         // Les autres enceintes : reconnexion automatique interdite, puis déconnexion
         for (d in enceintes(bt)) {
             if (d.address == mac) continue
@@ -127,7 +129,17 @@ class Enceinte : BroadcastReceiver() {
         return r
     }
 
+    private var contexte: Context? = null
+
+    private fun memoriser(mac: String) {
+        contexte?.getSharedPreferences("enceinte", Context.MODE_PRIVATE)?.edit()?.putString("choix", mac)?.apply()
+    }
+
     companion object {
+        /** Choix mémorisé : adresse de l'enceinte, "aucune", ou null si jamais choisi. */
+        fun choix(ctx: Context): String? =
+            ctx.getSharedPreferences("enceinte", Context.MODE_PRIVATE).getString("choix", null)
+
         const val ACTION_CONNECTER = "fr.nomacast.CONNECTER"
         private const val TAG = "AssistantFireStick"
     }

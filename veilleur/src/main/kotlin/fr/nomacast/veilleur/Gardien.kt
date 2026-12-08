@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -35,6 +39,32 @@ class Gardien : Service() {
         }
     }
 
+    /** Enceinte choisie dans la télécommande : si une autre se reconnecte seule, on la déconnecte. */
+    private val enceintes = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothProfile.STATE_CONNECTED) return
+            @Suppress("DEPRECATION")
+            val d: BluetoothDevice = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) ?: return
+            val choix = Enceinte.choix(c)
+            if (choix == null || d.address == choix) return
+            Log.i(TAG, "${d.address} s'est reconnectée alors que le choix est $choix : déconnexion")
+            @Suppress("DEPRECATION")
+            val bt = BluetoothAdapter.getDefaultAdapter() ?: return
+            bt.getProfileProxy(applicationContext, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
+                    try {
+                        BluetoothA2dp::class.java.getMethod("disconnect", BluetoothDevice::class.java)
+                            .invoke(proxy, d)
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Déconnexion impossible : ${e.cause ?: e}")
+                    }
+                    bt.closeProfileProxy(BluetoothProfile.A2DP, proxy)
+                }
+                override fun onServiceDisconnected(p: Int) {}
+            }, BluetoothProfile.A2DP)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -44,6 +74,7 @@ class Gardien : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         })
+        registerReceiver(enceintes, IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED))
         surveiller()
     }
 
@@ -51,6 +82,7 @@ class Gardien : Service() {
 
     override fun onDestroy() {
         try { unregisterReceiver(ecran) } catch (_: Exception) {}
+        try { unregisterReceiver(enceintes) } catch (_: Exception) {}
         super.onDestroy()
     }
 
