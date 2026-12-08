@@ -3,8 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-// Veilleur : appli à installer SUR LE FIRE STICK (pas sur le téléphone).
-// Garde le processeur et le Wi-Fi actifs en veille pour que le NAS puisse le réveiller par ADB.
+// Assistant Fire Stick : appli à installer SUR LE FIRE STICK (pas sur le téléphone).
+// Liste les enceintes Bluetooth appairées et connecte celle choisie (piloté par ADB depuis le NAS).
 android {
     namespace 'fr.nomacast.veilleur'
     compileSdk 36
@@ -12,9 +12,9 @@ android {
     defaultConfig {
         applicationId 'fr.nomacast.veilleur'
         minSdk 25
-        targetSdk 30          // Fire OS 8 = Android 11
-        versionCode 1
-        versionName '1.0'
+        targetSdk 28          // API masquées (BluetoothA2dp.connect) encore accessibles
+        versionCode 2
+        versionName '2.0'
     }
 
     signingConfigs {

@@ -22,14 +22,12 @@ sudo systemctl restart telecommande-tv
 
 La clé de signature `app/firestick.jks` est volontairement dans le dépôt pour que les mises à jour s'installent par-dessus ; appli à usage perso uniquement.
 
-## Veilleur (à installer sur le Fire Stick)
-Petite appli (`veilleur/`) qui garde le processeur et le Wi-Fi du Fire Stick actifs pendant la veille, pour que le bouton power puisse le rallumer par ADB même après une longue veille. Démarre seule au boot.
+## Assistant Fire Stick (à installer sur le Fire Stick)
+Petite appli (`veilleur/`, paquet `fr.nomacast.veilleur`) pilotée par ADB : liste les enceintes Bluetooth appairées et connecte celle choisie dans le menu de la télécommande (ou aucune).
 ```
-curl -fL -o /tmp/veilleur.apk https://github.com/Nomacast/FireStick/releases/download/latest/veilleur.apk
-adb install -r /tmp/veilleur.apk
-adb shell dumpsys deviceidle whitelist +fr.nomacast.veilleur
-adb shell am start -n fr.nomacast.veilleur/.MainActivity
-adb shell dumpsys power | grep -i veilleur
+curl -fL -o /tmp/assistant.apk https://github.com/Nomacast/FireStick/releases/download/latest/veilleur.apk
+adb install -r /tmp/assistant.apk
+adb shell am broadcast -f 32 -n fr.nomacast.veilleur/.Enceinte -a fr.nomacast.LISTE
 ```
 
 ## Réveil Bluetooth (veille profonde)

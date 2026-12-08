@@ -6,7 +6,7 @@ Installation / mise à jour sur le NAS :
     https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
   sudo systemctl restart telecommande-tv
 """
-import http.server, json, os, subprocess, threading, time, urllib.request
+import http.server, json, os, re, subprocess, threading, time, urllib.request
 
 FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
@@ -109,7 +109,7 @@ IC = {
     "power": '<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1011.2 0"/>',
     "envoyer": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "reglages": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
-    "bt": '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+    "enceinte": '<rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="14" r="3.5"/><path d="M12 6.5h.01"/>',
 }
 
 
@@ -170,6 +170,12 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
 .c svg{width:21px;height:21px}
 .c:active{border-color:var(--acc);color:var(--acc)}
 .c.actif{border-color:#0a84ff;color:#5eb0ff}
+.sel{position:relative;gap:8px;padding:0 14px;overflow:hidden}
+.sel select{flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font-size:15px;outline:none;
+ appearance:none;-webkit-appearance:none;text-overflow:ellipsis;padding-right:14px;
+ background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
+ background-position:right 6px center,right 1px center;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.sel select option{background:#1b1c22;color:var(--txt)}
 #msg{min-height:18px;font-size:13px;color:#ff6b5e;text-align:center;margin-top:-8px}
 </style></head><body><div class="wrap">
 <div class="barre">
@@ -197,7 +203,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
 <div class="txt"><input id="t" placeholder="Texte à envoyer" enterkeyhint="send"><button id="env">@envoyer@</button></div>
 <div class="bas">
  <button class="c" id="reg">@reglages@<span>Paramètres</span></button>
- <button class="c" id="bt" title="Appui : on/off — appui long : réglages Bluetooth">@bt@<span>Bluetooth</span></button>
+ <label class="c sel">@enceinte@<select id="enc"><option value="aucune">Aucune enceinte</option></select></label>
 </div>
 <div id="msg"></div>
 </div>
@@ -259,9 +265,6 @@ function appuiLong(el,court,long){
 appuiLong(document.getElementById('pw'),
   ()=>{if(lbl.textContent!=='Allumé'&&lbl.textContent!=='En veille')msg('Réveil en cours…');post('/power').then(()=>setTimeout(maj,1500));},
   ()=>{post('/reboot').then(ok=>{if(ok)msg('Redémarrage du Fire Stick… (1 à 2 min)');});});
-appuiLong(document.getElementById('bt'),
-  ()=>post('/bluetooth').then(()=>setTimeout(maj,1500)),
-  ()=>post('/bluetooth-reglages'));
 document.getElementById('reg').addEventListener('click',()=>{vib();post('/parametres');});
 
 /* Texte */
@@ -270,12 +273,37 @@ function envoyer(){ if(champ.value){post('/texte',champ.value);champ.value='';} 
 document.getElementById('env').onclick=envoyer;
 champ.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();envoyer();}});
 
+/* Enceinte Bluetooth */
+const enc=document.getElementById('enc');
+let encOcc=false;
+function chargerEnceintes(){
+  if(encOcc)return;
+  fetch('/enceintes',{method:'POST',headers:{'X-Jeton':j||''}}).then(r=>r.json()).then(d=>{
+    if(d.erreur){return;}
+    const choix=(d.enceintes||[]).find(e=>e.connectee||e.connexion);
+    enc.innerHTML='<option value="aucune">Aucune enceinte</option>'+
+      (d.enceintes||[]).map(e=>'<option value="'+e.mac+'">'+e.nom.replace(/</g,'&lt;')+'</option>').join('');
+    enc.value=choix?choix.mac:'aucune';
+    enc.closest('.c').classList.toggle('actif',!!choix);
+  }).catch(()=>{});
+}
+enc.addEventListener('change',()=>{
+  vib();encOcc=true;msg(enc.value==='aucune'?'Déconnexion de l’enceinte…':'Connexion à '+enc.options[enc.selectedIndex].text+'…');
+  fetch('/enceinte',{method:'POST',headers:{'X-Jeton':j||''},body:enc.value}).then(r=>r.json()).then(d=>{
+    encOcc=false;
+    if(d.erreur){msg('Enceinte : '+d.erreur);}else{msg('');}
+    chargerEnceintes();
+  }).catch(()=>{encOcc=false;msg('NAS injoignable');});
+});
+chargerEnceintes();setInterval(()=>{if(!document.hidden)chargerEnceintes();},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)chargerEnceintes();});
+
 /* Pastille d'état */
-const dot=document.getElementById('dot'),lbl=document.getElementById('lbl'),bt=document.getElementById('bt');
+const dot=document.getElementById('dot'),lbl=document.getElementById('lbl');
 const NOMS={allume:'Allumé',veille:'En veille',injoignable:'Injoignable'};
 function maj(){
   fetch('/etat',{method:'POST',headers:{'X-Jeton':j||''}}).then(r=>r.json()).then(s=>{
-    dot.className='dot '+s.tv;lbl.textContent=NOMS[s.tv]||s.tv;bt.classList.toggle('actif',!!s.bt);
+    dot.className='dot '+s.tv;lbl.textContent=NOMS[s.tv]||s.tv;
   }).catch(()=>{dot.className='dot injoignable';lbl.textContent='NAS injoignable';});
 }
 maj();setInterval(()=>{if(!document.hidden)maj();},6000);
@@ -307,6 +335,30 @@ def reveil_bluetooth():
             oublier_etat()
             return True, ""
     return False, "Réveillé en Bluetooth mais pas revenu sur le Wi-Fi"
+
+
+ASSISTANT = os.environ.get("ASSISTANT", "fr.nomacast.veilleur/.Enceinte")
+
+
+def assistant(action, mac=None):
+    """Appelle l'appli « Assistant Fire Stick » (broadcast) et renvoie son JSON."""
+    cmd = ["am", "broadcast", "-f", "32", "-n", ASSISTANT, "-a", action]
+    if mac:
+        cmd += ["--es", "mac", mac]
+    with verrou:
+        try:
+            r = adb("shell", *cmd, timeout=15)
+        except Exception as e:
+            return {"erreur": f"Fire Stick injoignable ({e})"}
+    out = r.stdout
+    if 'data="' not in out:
+        if "Broadcast completed" in out:
+            return {"erreur": "Assistant Fire Stick absent ou trop ancien"}
+        return {"erreur": "Fire Stick injoignable"}
+    try:
+        return json.loads(out.split('data="', 1)[1].rsplit('"', 1)[0])
+    except ValueError:
+        return {"erreur": "Réponse illisible de l'assistant"}
 
 
 def nas_bouton(route):
@@ -390,17 +442,18 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as e:
                 return self._ok(False, str(e))
 
-        if p == "/bluetooth":
-            oublier_etat()
-            return self._ok(*shell(
-                'if [ "$(settings get global bluetooth_on)" = 1 ]; '
-                "then cmd bluetooth_manager disable 2>/dev/null || svc bluetooth disable; "
-                "else cmd bluetooth_manager enable 2>/dev/null || svc bluetooth enable; fi"))
+        if p == "/enceintes":
+            return self._rep(200, json.dumps(assistant("fr.nomacast.LISTE")).encode(), "application/json")
 
-        if p in ("/bluetooth-reglages", "/parametres"):
-            route = "/firestick-bluetooth" if p == "/bluetooth-reglages" else "/firestick-reglages"
+        if p == "/enceinte":
+            mac = corps.strip()
+            if mac != "aucune" and not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", mac):
+                return self._rep(400, b'{"erreur":"adresse invalide"}', "application/json")
+            return self._rep(200, json.dumps(assistant("fr.nomacast.CONNECTER", mac)).encode(), "application/json")
+
+        if p == "/parametres":
             try:
-                return self._ok(nas_bouton(route))
+                return self._ok(nas_bouton("/firestick-reglages"))
             except Exception as e:
                 return self._ok(False, str(e))
 

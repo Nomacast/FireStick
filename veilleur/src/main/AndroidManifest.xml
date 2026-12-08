@@ -1,43 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:label="Veilleur"
-        android:icon="@drawable/icone"
-        android:banner="@drawable/icone">
+        android:label="Assistant Fire Stick"
+        android:icon="@drawable/icone">
 
-        <!-- Lancement manuel (ou par ADB) : démarre le service puis se ferme -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:theme="@android:style/Theme.NoDisplay">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".VeilleurService"
-            android:exported="false" />
-
-        <!-- Redémarrage automatique après un reboot ou une mise à jour -->
+        <!-- Piloté par ADB depuis le NAS (am broadcast -n …/.Enceinte) -->
         <receiver
-            android:name=".Demarrage"
+            android:name=".Enceinte"
             android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="fr.nomacast.LISTE" />
+                <action android:name="fr.nomacast.CONNECTER" />
             </intent-filter>
         </receiver>
     </application>
