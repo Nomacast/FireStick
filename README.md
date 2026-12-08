@@ -1,11 +1,23 @@
 # Fire Stick — télécommande
 
-Micro-appli Android qui affiche en plein écran la télécommande web servie par le NAS (`telecommande-tv.py`, port 8097, via ADB).
+Micro-appli Android qui affiche en plein écran la télécommande web servie par le NAS (`server/telecommande-tv.py`, port 8110, via ADB).
 
-- Premier lancement : coller l'adresse complète avec le jeton (`http://100.67.8.41:8097/?j=…`). Le jeton n'est stocké que sur le téléphone.
-- Boutons de volume du téléphone → volume du Fire Stick.
-- Appui long sur Retour → changer l'adresse.
+## Appli
+- Premier lancement : coller l'adresse complète avec le jeton (`http://100.67.8.41:8110/?j=…`). Le jeton n'est stocké que sur le téléphone.
+- Boutons de volume du téléphone → volume du Fire Stick ; appui long sur Retour → changer l'adresse.
+- Tuiles de réglages rapides : **Veille TV** (veille/réveil) et **Accueil TV** (Projectivy).
+- APK : onglet **Releases** → `latest` → `firestick.apk` (recompilée à chaque push par GitHub Actions).
 
-APK : onglet **Releases** → `latest` → `firestick.apk` (recompilée à chaque push par GitHub Actions).
+## Télécommande (page web)
+- Pastille d'état (allumé / en veille / injoignable), bouton power (appui : veille/réveil, appui long : redémarrage).
+- Croix : appui, maintien (répétition) ou glissement.
+- Accueil → Projectivy ; raccourcis Jellyfin, SmartTube, Moonlight.
+- Bluetooth : appui = on/off, appui long = réglages Bluetooth (via nas-bouton). Paramètres via nas-bouton.
+
+## Serveur sur le NAS
+```
+sudo curl -fsSL -o /usr/local/bin/telecommande-tv.py https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
+sudo systemctl restart telecommande-tv
+```
 
 La clé de signature `app/firestick.jks` est volontairement dans le dépôt pour que les mises à jour s'installent par-dessus ; appli à usage perso uniquement.

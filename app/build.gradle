@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId 'fr.nomacast.firestick'
-        minSdk 29          // capture du son interne : Android 10+
+        minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '2.1'
+        versionCode 4
+        versionName '3.0'
     }
 
     signingConfigs {
@@ -26,7 +26,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.release
         }
     }
@@ -38,21 +40,4 @@ android {
     kotlin {
         jvmToolchain(17)
     }
-    packaging {
-        resources {
-            excludes += ['META-INF/INDEX.LIST', 'META-INF/io.netty.versions.properties', 'META-INF/*.kotlin_module']
-        }
-    }
-}
-
-dependencies {
-    // Serveur RTSP + encodeur (Apache-2.0) : https://github.com/pedroSG94/RTSP-Server
-    implementation 'com.github.pedroSG94:RTSP-Server:1.4.3'
-    implementation 'com.github.pedroSG94.RootEncoder:library:2.8.1'
-}
-
-// RTSP-Server 1.4.3 déclare compileSdk 37 dans ses métadonnées AAR ; il n'utilise pas d'API 37,
-// on désactive donc ce contrôle plutôt que de passer à un AGP expérimental.
-tasks.configureEach { t ->
-    if (t.name.contains('AarMetadata')) t.enabled = false
 }

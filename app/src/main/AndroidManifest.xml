@@ -2,11 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="Fire Stick"
@@ -25,9 +20,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Tuiles des réglages rapides -->
         <service
-            android:name=".CastService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
+            android:name=".TuilePower"
+            android:exported="true"
+            android:icon="@drawable/tuile_power"
+            android:label="Veille TV"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".TuileAccueil"
+            android:exported="true"
+            android:icon="@drawable/tuile_accueil"
+            android:label="Accueil TV"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
