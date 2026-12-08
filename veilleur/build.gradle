@@ -13,8 +13,8 @@ android {
         applicationId 'fr.nomacast.veilleur'
         minSdk 25
         targetSdk 28          // API masquées (BluetoothA2dp.connect) encore accessibles
-        versionCode 3
-        versionName '2.1'
+        versionCode 4
+        versionName '2.2'
     }
 
     signingConfigs {

@@ -24,6 +24,7 @@ import org.json.JSONObject
 class Enceinte : BroadcastReceiver() {
 
     override fun onReceive(ctx: Context, intent: Intent) {
+        Gardien.demarrer(ctx)   // au cas où le gardien ne tournerait pas encore
         val attente = goAsync()
         @Suppress("DEPRECATION")
         val bt = BluetoothAdapter.getDefaultAdapter()
