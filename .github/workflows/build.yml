@@ -27,16 +27,20 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Renommer
-        run: cp app/build/outputs/apk/release/app-release.apk firestick.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk firestick.apk
+          cp veilleur/build/outputs/apk/release/veilleur-release.apk veilleur.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: firestick-apk
-          path: firestick.apk
+          path: |
+            firestick.apk
+            veilleur.apk
 
       - name: Publier la release « latest »
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest firestick.apk --title "Fire Stick (dernière version)" --notes "Build du commit ${GITHUB_SHA::7}"
+          gh release create latest firestick.apk veilleur.apk --title "Fire Stick (dernière version)" --notes "Build du commit ${GITHUB_SHA::7}"

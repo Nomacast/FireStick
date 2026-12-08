@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// Veilleur : appli à installer SUR LE FIRE STICK (pas sur le téléphone).
+// Garde le processeur et le Wi-Fi actifs en veille pour que le NAS puisse le réveiller par ADB.
+android {
+    namespace 'fr.nomacast.veilleur'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'fr.nomacast.veilleur'
+        minSdk 25
+        targetSdk 30          // Fire OS 8 = Android 11
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../app/firestick.jks')
+            storePassword 'firestick'
+            keyAlias 'firestick'
+            keyPassword 'firestick'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlin {
+        jvmToolchain(17)
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

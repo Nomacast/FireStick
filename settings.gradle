@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "firestick"
-include ':app'
+include ':app', ':veilleur'
