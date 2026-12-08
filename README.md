@@ -31,3 +31,10 @@ adb shell dumpsys deviceidle whitelist +fr.nomacast.veilleur
 adb shell am start -n fr.nomacast.veilleur/.MainActivity
 adb shell dumpsys power | grep -i veilleur
 ```
+
+## Réveil Bluetooth (veille profonde)
+En veille profonde le Fire Stick coupe son Wi-Fi. `server/bt-clavier.py` fait passer le NAS pour un clavier Bluetooth appairé au Fire Stick ; le bouton power l'utilise quand le Fire Stick est injoignable.
+```
+curl -fsSL https://raw.githubusercontent.com/Nomacast/FireStick/main/server/bt-clavier-install.sh | sudo sh
+curl -X POST http://127.0.0.1:8111/appairage   # puis appairer « Clavier NAS » depuis le Fire Stick
+```

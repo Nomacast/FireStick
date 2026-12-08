@@ -12,6 +12,7 @@ FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
 JETON = os.environ.get("JETON", "")
 NAS_BOUTON = os.environ.get("NAS_BOUTON", "http://100.67.8.41:8095")
+BT_CLAVIER = os.environ.get("BT_CLAVIER", "http://127.0.0.1:8111")  # réveil Bluetooth (bt-clavier.py)
 LANCEUR = os.environ.get("LANCEUR", "com.spocky.projengmenu/.ui.home.MainActivity")  # Projectivy
 
 # Applis lancées directement (premier paquet installé trouvé)
@@ -256,7 +257,7 @@ function appuiLong(el,court,long){
   ['pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>clearTimeout(t)));
 }
 appuiLong(document.getElementById('pw'),
-  ()=>post('/power').then(()=>setTimeout(maj,1500)),
+  ()=>{if(lbl.textContent!=='Allumé'&&lbl.textContent!=='En veille')msg('Réveil en cours…');post('/power').then(()=>setTimeout(maj,1500));},
   ()=>{post('/reboot').then(ok=>{if(ok)msg('Redémarrage du Fire Stick… (1 à 2 min)');});});
 appuiLong(document.getElementById('bt'),
   ()=>post('/bluetooth').then(()=>setTimeout(maj,1500)),
@@ -283,6 +284,27 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)maj();});
 
 for _nom in IC:
     PAGE = PAGE.replace(f"@{_nom}@", ic(_nom))
+
+
+def reveil_bluetooth():
+    """Veille profonde : Wi-Fi coupé. On réveille par le clavier Bluetooth du NAS,
+    puis on attend que le Fire Stick revienne sur le réseau."""
+    try:
+        req = urllib.request.Request(BT_CLAVIER + "/reveil", data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            if r.status != 200:
+                return False, "Réveil Bluetooth refusé"
+    except Exception as e:
+        return False, f"Réveil Bluetooth impossible ({e})"
+    for _ in range(12):
+        time.sleep(2)
+        oublier_etat()
+        if etat()["tv"] != "injoignable":
+            # au cas où l'écran serait resté éteint
+            shell("input", "keyevent", "224")
+            oublier_etat()
+            return True, ""
+    return False, "Réveillé en Bluetooth mais pas revenu sur le Wi-Fi"
 
 
 def nas_bouton(route):
@@ -347,6 +369,9 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._ok(*(shell("input", "text", f"'{t}'") if t else (True, "")))
 
         if p == "/power":
+            oublier_etat()
+            if etat()["tv"] == "injoignable":
+                return self._ok(*reveil_bluetooth())
             # Veille (223) si allumé, réveil (224) sinon — 26 est ignoré par Fire OS
             oublier_etat()
             return self._ok(*shell("if dumpsys power | grep -q 'mWakefulness=Awake'; "
