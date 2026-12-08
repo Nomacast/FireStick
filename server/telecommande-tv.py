@@ -21,6 +21,7 @@ TOUCHES = {
     "retour": 4, "accueil": 3, "menu": 82,
     "lecture": 85, "recul": 89, "avance": 90,
     "volplus": 24, "volmoins": 25, "muet": 164,
+    "power": 26,
 }
 
 verrou = threading.Lock()
@@ -67,6 +68,7 @@ IC = {
     "volmoins": '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 12h5"/>',
     "muet": '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
     "volplus": '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 12h5M18.5 9.5v5"/>',
+    "power": '<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1011.2 0"/>',
     "envoyer": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "reglages": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
     "cast": '<path d="M3 17a4 4 0 014 4M3 13a8 8 0 018 8"/><path d="M3 9V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2h-4"/>',
@@ -122,8 +124,12 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  display:flex;gap:10px;align-items:center;justify-content:center}
 .miroir svg{width:22px;height:22px}
 .miroir:active{border-color:var(--acc);color:var(--acc)}
+.top{position:fixed;top:calc(14px + env(safe-area-inset-top));right:16px}
+.pw{width:46px;height:46px;border-radius:50%;border:1px solid #4a2a2a;background:#1d1416;color:#ff6b5e;display:flex;align-items:center;justify-content:center}
+.pw svg{width:22px;height:22px}
+.pw:active{background:#ff453a;color:#141414;transform:scale(.92)}
 #etat{min-height:18px;font-size:13px;color:#ff6b5e;text-align:center;margin-top:-12px}
-</style></head><body><div class="wrap">
+</style></head><body><div class="top"><button class="pw" data-k="power" title="Veille">@power@</button></div><div class="wrap">
 <div class="pad">
  <button class="f h" data-k="haut" data-r>@haut@</button>
  <button class="f g" data-k="gauche" data-r>@gauche@</button>
