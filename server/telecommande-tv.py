@@ -291,7 +291,7 @@ enc.addEventListener('change',()=>{
   vib();encOcc=true;msg(enc.value==='aucune'?'Déconnexion de l’enceinte…':'Connexion à '+enc.options[enc.selectedIndex].text+'…');
   fetch('/enceinte',{method:'POST',headers:{'X-Jeton':j||''},body:enc.value}).then(r=>r.json()).then(d=>{
     encOcc=false;
-    if(d.erreur){msg('Enceinte : '+d.erreur);}else{msg('');}
+    if(d.erreur){msg('Enceinte : '+d.erreur);}else if(d.verrou===false){msg('Connecté, mais Fire OS refuse de bloquer la reconnexion automatique');}else{msg('');}
     chargerEnceintes();
   }).catch(()=>{encOcc=false;msg('NAS injoignable');});
 });

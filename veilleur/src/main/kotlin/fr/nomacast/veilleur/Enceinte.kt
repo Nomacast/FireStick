@@ -55,12 +55,15 @@ class Enceinte : BroadcastReceiver() {
     }
 
     private fun connecter(bt: BluetoothAdapter, a2dp: BluetoothA2dp, mac: String) {
-        // Déconnecte les autres enceintes
-        for (d in a2dp.connectedDevices) {
-            if (d.address != mac) appel(a2dp, "disconnect", d)
+        // Les autres enceintes : reconnexion automatique interdite, puis déconnexion
+        for (d in enceintes(bt)) {
+            if (d.address == mac) continue
+            verrouiller(a2dp, d, autorise = false)
+            if (a2dp.getConnectionState(d) != BluetoothProfile.STATE_DISCONNECTED) appel(a2dp, "disconnect", d)
         }
         if (mac != "aucune") {
             val cible = bt.getRemoteDevice(mac)
+            verrouiller(a2dp, cible, autorise = true)
             appel(a2dp, "connect", cible)
             // Laisse le temps à la connexion de s'établir (5 s max)
             repeat(10) {
@@ -70,6 +73,32 @@ class Enceinte : BroadcastReceiver() {
         } else {
             Thread.sleep(800)
         }
+    }
+
+    /**
+     * Autorise ou interdit la (re)connexion automatique d'une enceinte.
+     * Android 11 : setConnectionPolicy (100 = autorisé, 0 = interdit) ; plus ancien : setPriority.
+     */
+    private fun verrouiller(a2dp: BluetoothA2dp, d: BluetoothDevice, autorise: Boolean) {
+        val valeur = if (autorise) 100 else 0
+        for (nom in listOf("setConnectionPolicy", "setPriority")) {
+            try {
+                val m = BluetoothA2dp::class.java.getMethod(nom, BluetoothDevice::class.java, Int::class.javaPrimitiveType)
+                val ok = m.invoke(a2dp, d, valeur) as Boolean
+                Log.i(TAG, "$nom(${d.address}, $valeur) = $ok")
+                if (ok) { verrouOk = true; return }
+            } catch (e: Throwable) {
+                Log.w(TAG, "$nom indisponible : ${e.cause ?: e}")
+            }
+        }
+        verrouOk = false
+    }
+
+    private var verrouOk: Boolean? = null
+
+    private fun enceintes(bt: BluetoothAdapter) = bt.bondedDevices.filter { d ->
+        d.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO ||
+            d.uuids?.any { it.toString().startsWith("0000110b", ignoreCase = true) } == true
     }
 
     /** connect()/disconnect() de BluetoothA2dp sont masquées : appel par réflexion. */
@@ -82,10 +111,7 @@ class Enceinte : BroadcastReceiver() {
 
     private fun liste(bt: BluetoothAdapter, a2dp: BluetoothA2dp): JSONObject {
         val tab = JSONArray()
-        for (d in bt.bondedDevices) {
-            val audio = d.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO ||
-                d.uuids?.any { it.toString().startsWith("0000110b", ignoreCase = true) } == true
-            if (!audio) continue
+        for (d in enceintes(bt)) {
             val etat = a2dp.getConnectionState(d)
             tab.put(
                 JSONObject()
@@ -95,7 +121,9 @@ class Enceinte : BroadcastReceiver() {
                     .put("connexion", etat == BluetoothProfile.STATE_CONNECTING)
             )
         }
-        return JSONObject().put("enceintes", tab)
+        val r = JSONObject().put("enceintes", tab)
+        verrouOk?.let { r.put("verrou", it) }
+        return r
     }
 
     companion object {
