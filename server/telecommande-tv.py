@@ -215,6 +215,10 @@ class H(http.server.BaseHTTPRequestHandler):
             code = TOUCHES.get(self.path[len("/touche/"):])
             if code is None:
                 return self._rep(404)
+            if code == 223:
+                # Power : bascule veille / réveil selon l'état de l'écran
+                ok, _ = shell("if dumpsys power | grep -q 'mWakefulness=Awake'; then input keyevent 223; else input keyevent 224; fi")
+                return self._rep(200 if ok else 502)
             if code == 3 and LANCEUR:
                 # Accueil → Projectivy (la touche Home injectée par ADB ouvre l'accueil Amazon)
                 ok, _ = shell("am", "start", "-n", LANCEUR)
