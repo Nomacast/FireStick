@@ -21,7 +21,7 @@ TOUCHES = {
     "retour": 4, "accueil": 3, "menu": 82,
     "lecture": 85, "recul": 89, "avance": 90,
     "volplus": 24, "volmoins": 25, "muet": 164,
-    "power": 26,
+    "power": 223,  # KEYCODE_SLEEP (26 ignoré par Fire OS)
 }
 
 verrou = threading.Lock()
