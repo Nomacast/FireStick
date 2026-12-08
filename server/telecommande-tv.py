@@ -300,8 +300,10 @@ def reveil_bluetooth():
         time.sleep(2)
         oublier_etat()
         if etat()["tv"] != "injoignable":
-            # au cas où l'écran serait resté éteint
+            # au cas où l'écran serait resté éteint, puis Projectivy plutôt que l'accueil Amazon
             shell("input", "keyevent", "224")
+            time.sleep(2)
+            shell("am", "start", "-n", LANCEUR)
             oublier_etat()
             return True, ""
     return False, "Réveillé en Bluetooth mais pas revenu sur le Wi-Fi"
@@ -374,8 +376,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self._ok(*reveil_bluetooth())
             # Veille (223) si allumé, réveil (224) sinon — 26 est ignoré par Fire OS
             oublier_etat()
+            # Au réveil, on ouvre Projectivy (sinon Fire OS ramène sur l'accueil Amazon)
             return self._ok(*shell("if dumpsys power | grep -q 'mWakefulness=Awake'; "
-                                   "then input keyevent 223; else input keyevent 224; fi"))
+                                   "then input keyevent 223; "
+                                   f"else input keyevent 224; sleep 2; am start -n {LANCEUR}; fi"))
 
         if p == "/reboot":
             oublier_etat()
