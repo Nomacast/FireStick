@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.WindowInsets
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -38,6 +39,12 @@ class MainActivity : Activity() {
                     }
                 }
             }
+        }
+        // Android 15 affiche l'appli bord à bord : on décale la page sous la barre d'état et au-dessus de la barre de navigation
+        web.setOnApplyWindowInsetsListener { v, insets ->
+            val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            insets
         }
         setContentView(web)
 
