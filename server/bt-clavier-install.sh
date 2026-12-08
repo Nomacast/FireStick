@@ -6,12 +6,12 @@ BASE=https://raw.githubusercontent.com/Nomacast/FireStick/main/server
 
 apt-get install -y bluez python3-dbus python3-gi
 
-# 1. bluetoothd sans le plugin « input » (sinon il occupe les canaux HID 17/19)
+# 1. bluetoothd sans les plugins « input » (il occupe les canaux HID 17/19) et « hostname » (il impose la classe « ordinateur »)
 mkdir -p /etc/systemd/system/bluetooth.service.d
 cat > /etc/systemd/system/bluetooth.service.d/clavier.conf <<'EOF'
 [Service]
 ExecStart=
-ExecStart=/usr/libexec/bluetooth/bluetoothd --noplugin=input
+ExecStart=/usr/libexec/bluetooth/bluetoothd --noplugin=input,hostname
 EOF
 
 # 2. Le NAS se présente comme un clavier (classe Bluetooth « périphérique / clavier »)

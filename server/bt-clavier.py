@@ -10,7 +10,7 @@ Contrôle local (127.0.0.1:8111) :
   POST /reveil     → reconnexion Bluetooth + appui sur Maj
   GET  /etat       → JSON (hôte connu, connecté)
 
-Nécessite : root, bluez (bluetoothd lancé avec --noplugin=input), python3-dbus, python3-gi.
+Nécessite : root, bluez (bluetoothd lancé avec --noplugin=input,hostname), python3-dbus, python3-gi.
 Voir bt-clavier-install.sh.
 """
 import http.server, json, os, socket, struct, threading, time
