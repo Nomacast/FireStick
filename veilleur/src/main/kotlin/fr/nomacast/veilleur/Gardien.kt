@@ -95,6 +95,7 @@ class Gardien : Service() {
     }
 
     private fun verifier(premiereVerif: Boolean) {
+        if (Vigie.active) return   // la vigie (accessibilité) s'en charge, de façon plus fiable
         val premier = premierPlan()
         Log.i(TAG, "Premier plan : $premier")
         // Sans l'autorisation « usage » on ne sait pas ce qui est affiché : une seule ouverture, au début
