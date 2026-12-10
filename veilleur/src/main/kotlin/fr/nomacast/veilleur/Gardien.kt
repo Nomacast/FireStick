@@ -18,6 +18,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 
 /**
@@ -35,6 +36,7 @@ class Gardien : Service() {
     private val ecran = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             Log.i(TAG, "Écran : ${i.action}")
+            reactiverAccessibilite(c)
             surveiller()
         }
     }
@@ -75,6 +77,7 @@ class Gardien : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
         })
         registerReceiver(enceintes, IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED))
+        reactiverAccessibilite(this)
         surveiller()
     }
 
@@ -148,6 +151,33 @@ class Gardien : Service() {
         private const val TAG = "GardienFireStick"
         const val PROJECTIVY = "com.spocky.projengmenu/.ui.home.MainActivity"
         val ACCUEILS_AMAZON = setOf("com.amazon.tv.launcher", "com.amazon.firehomestarter")
+
+        /** Services d'accessibilité à garder actifs (Fire OS les efface parfois). */
+        private val ACCESSIBILITE = listOf(
+            "com.spocky.projengmenu/.services.ProjectivyAccessibilityService",
+            "fr.nomacast.veilleur/.Vigie",
+        )
+
+        /**
+         * Remet Projectivy et la Vigie dans les services d'accessibilité s'ils ont disparu.
+         * Nécessite une fois : adb shell pm grant fr.nomacast.veilleur android.permission.WRITE_SECURE_SETTINGS
+         */
+        fun reactiverAccessibilite(ctx: Context) {
+            val cr = ctx.contentResolver
+            val actuel = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+                .orEmpty().split(':').filter { it.isNotBlank() && it != "null" }
+            val presents = actuel.mapNotNull { ComponentName.unflattenFromString(it) }.toSet()
+            val manquants = ACCESSIBILITE.filter { ComponentName.unflattenFromString(it) !in presents }
+            if (manquants.isEmpty()) return
+            try {
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    (actuel + manquants).joinToString(":"))
+                Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "1")
+                Log.i(TAG, "Accessibilité réactivée : $manquants")
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Accessibilité effacée ($manquants) mais WRITE_SECURE_SETTINGS non accordée")
+            }
+        }
 
         fun demarrer(ctx: Context) {
             try {
