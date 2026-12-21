@@ -108,9 +108,6 @@ IC = {
     "recul": '<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/>',
     "lecture": '<path d="M5 5l9 7-9 7z"/><path d="M17.5 5v14M21 5v14"/>',
     "avance": '<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/>',
-    "volmoins": '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 12h5"/>',
-    "muet": '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
-    "volplus": '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 12h5M18.5 9.5v5"/>',
     "power": '<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1011.2 0"/>',
     "envoyer": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "reglages": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
@@ -211,7 +208,6 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  <label class="c sel">@audio@<select id="aud" aria-label="Piste audio" disabled><option>Audio</option></select></label>
  <label class="c sel">@soustitres@<select id="st" aria-label="Sous-titres" disabled><option>Sous-titres</option></select></label>
 </div>
-<div class="pill"><button data-k="volmoins" data-r>@volmoins@</button><button data-k="muet">@muet@</button><button data-k="volplus" data-r>@volplus@</button></div>
 <div class="txt"><input id="t" placeholder="Texte à envoyer" enterkeyhint="send"><button id="env">@envoyer@</button></div>
 <div class="bas">
  <button class="c" id="reg">@reglages@<span>Paramètres</span></button>
