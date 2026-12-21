@@ -5,6 +5,8 @@ Installation / mise à jour sur le NAS :
   sudo curl -fsSL -o /usr/local/bin/telecommande-tv.py \
     https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
   sudo systemctl restart telecommande-tv
+
+Menus Audio / Sous-titres : JELLYFIN_CLE (clé API) et JELLYFIN_URL, lues dans l'environnement du service.
 """
 import http.server, json, os, re, subprocess, threading, time, urllib.request
 
@@ -14,6 +16,9 @@ JETON = os.environ.get("JETON", "")
 NAS_BOUTON = os.environ.get("NAS_BOUTON", "http://100.67.8.41:8095")
 BT_CLAVIER = os.environ.get("BT_CLAVIER", "http://127.0.0.1:8111")  # réveil Bluetooth (bt-clavier.py)
 LANCEUR = os.environ.get("LANCEUR", "com.spocky.projengmenu/.ui.home.MainActivity")  # Projectivy
+
+JELLYFIN_URL = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+JELLYFIN_CLE = os.environ.get("JELLYFIN_CLE", "")
 
 # Applis lancées directement (premier paquet installé trouvé)
 APPLIS = {
@@ -109,6 +114,8 @@ IC = {
     "power": '<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1011.2 0"/>',
     "envoyer": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "reglages": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+    "audio": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    "soustitres": '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M6 11h5M14 11h4M6 15h8M17 15h1"/>',
     "enceinte": '<rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="14" r="3.5"/><path d="M12 6.5h.01"/>',
 }
 
@@ -175,6 +182,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  appearance:none;-webkit-appearance:none;text-overflow:ellipsis;padding-right:14px;
  background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
  background-position:right 6px center,right 1px center;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.sel select:disabled{color:var(--mut);opacity:1}
 .sel select option{background:#1b1c22;color:var(--txt)}
 #msg{min-height:18px;font-size:13px;color:#ff6b5e;text-align:center;margin-top:-8px}
 </style></head><body><div class="wrap">
@@ -199,6 +207,10 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  <button data-app="jellyfin">Jellyfin</button><button data-app="smarttube">SmartTube</button><button data-app="moonlight">Moonlight</button>
 </div>
 <div class="pill"><button data-k="recul">@recul@</button><button data-k="lecture">@lecture@</button><button data-k="avance">@avance@</button></div>
+<div class="bas">
+ <label class="c sel">@audio@<select id="aud" aria-label="Piste audio" disabled><option>Audio</option></select></label>
+ <label class="c sel">@soustitres@<select id="st" aria-label="Sous-titres" disabled><option>Sous-titres</option></select></label>
+</div>
 <div class="pill"><button data-k="volmoins" data-r>@volmoins@</button><button data-k="muet">@muet@</button><button data-k="volplus" data-r>@volplus@</button></div>
 <div class="txt"><input id="t" placeholder="Texte à envoyer" enterkeyhint="send"><button id="env">@envoyer@</button></div>
 <div class="bas">
@@ -298,6 +310,40 @@ enc.addEventListener('change',()=>{
 chargerEnceintes();setInterval(()=>{if(!document.hidden)chargerEnceintes();},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)chargerEnceintes();});
 
+/* Pistes audio et sous-titres du média en cours (Jellyfin) */
+const PISTES={audio:{el:document.getElementById('aud'),vide:'Audio'},
+              soustitres:{el:document.getElementById('st'),vide:'Sous-titres'}};
+let pistesErr='';
+function remplir(m,liste,actuel){
+  const sig=JSON.stringify(liste);
+  if(m.sig!==sig){
+    m.sig=sig;m.attente=null;
+    m.el.replaceChildren(...(liste.length?liste.map(p=>new Option(p.nom,p.index)):[new Option(m.vide,'')]));
+    m.el.disabled=!liste.length;
+  }
+  if(!liste.length)return;
+  /* Jellyfin confirme le changement après 3 s en lecture, 15 s en pause */
+  if(m.attente){
+    if(m.attente.v===String(actuel)){m.attente=null;}
+    else if(Date.now()-m.attente.t<20000)return;
+    else{m.attente=null;msg('Jellyfin n’a pas confirmé le changement de piste');}
+  }
+  m.el.value=String(actuel);
+}
+function chargerPistes(){
+  fetch('/pistes',{method:'POST',headers:{'X-Jeton':j||''}}).then(r=>r.json()).then(d=>{
+    if((d.erreur||'')!==pistesErr){pistesErr=d.erreur||'';msg(pistesErr);}
+    remplir(PISTES.audio,d.audio||[],d.audio_actuel);
+    remplir(PISTES.soustitres,d.soustitres||[],d.soustitres_actuel);
+  }).catch(()=>{});
+}
+Object.entries(PISTES).forEach(([type,m])=>m.el.addEventListener('change',()=>{
+  vib();const a=m.attente={v:m.el.value,t:Date.now()};
+  post('/piste/'+type,a.v).then(ok=>{if(!ok&&m.attente===a){m.attente=null;chargerPistes();}});
+}));
+chargerPistes();setInterval(()=>{if(!document.hidden)chargerPistes();},4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)chargerPistes();});
+
 /* Pastille d'état */
 const dot=document.getElementById('dot'),lbl=document.getElementById('lbl');
 const NOMS={allume:'Allumé',veille:'En veille',injoignable:'Injoignable'};
@@ -359,6 +405,103 @@ def assistant(action, mac=None):
         return json.loads(out.split('data="', 1)[1].rsplit('"', 1)[0])
     except ValueError:
         return {"erreur": "Réponse illisible de l'assistant"}
+
+
+# ---------- Jellyfin : pistes du média en cours ----------
+
+LANGUES = {
+    "fre": "Français", "fra": "Français", "fr": "Français", "eng": "Anglais", "en": "Anglais",
+    "spa": "Espagnol", "es": "Espagnol", "ger": "Allemand", "deu": "Allemand", "de": "Allemand",
+    "ita": "Italien", "it": "Italien", "por": "Portugais", "pt": "Portugais", "jpn": "Japonais", "ja": "Japonais",
+    "kor": "Coréen", "ko": "Coréen", "chi": "Chinois", "zho": "Chinois", "zh": "Chinois", "rus": "Russe", "ru": "Russe",
+    "ara": "Arabe", "ar": "Arabe", "dut": "Néerlandais", "nld": "Néerlandais", "nl": "Néerlandais",
+    "swe": "Suédois", "sv": "Suédois", "dan": "Danois", "da": "Danois", "nor": "Norvégien", "nob": "Norvégien",
+    "no": "Norvégien", "fin": "Finnois", "fi": "Finnois", "pol": "Polonais", "pl": "Polonais",
+    "tur": "Turc", "tr": "Turc", "hin": "Hindi", "hi": "Hindi",
+}
+COMMANDES_PISTE = {"audio": "SetAudioStreamIndex", "soustitres": "SetSubtitleStreamIndex"}
+
+
+def jellyfin(methode, chemin, corps=None):
+    req = urllib.request.Request(
+        JELLYFIN_URL + chemin, method=methode,
+        data=None if corps is None else json.dumps(corps).encode(),
+        headers={"Authorization": f'MediaBrowser Token="{JELLYFIN_CLE}"', "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        t = r.read()
+    return json.loads(t) if t else None
+
+
+def erreur_jellyfin(e):
+    if getattr(e, "code", None) in (401, 403):
+        return "Jellyfin refuse la clé API"
+    return f"Jellyfin injoignable ({e})"
+
+
+def session_jellyfin():
+    """Session de l'appli Jellyfin du Fire Stick si une vidéo est en cours, sinon None."""
+    ip = FIRESTICK.split(":")[0]
+    tv = [s for s in jellyfin("GET", "/Sessions")
+          if s.get("NowPlayingItem") and "android tv" in (s.get("Client") or "").lower()]
+    # Une autre box Android TV peut lire aussi : celle du Fire Stick d'abord
+    tv.sort(key=lambda s: ip not in (s.get("RemoteEndPoint") or ""))
+    return tv[0] if tv else None
+
+
+def nom_piste(m):
+    code = (m.get("Language") or "").lower()
+    langue = LANGUES.get(code.split("-")[0]) or (code if code not in ("", "und", "mis", "mul", "zxx") else "")
+    titre = (m.get("Title") or "").strip()
+    bouts = [langue] if langue else []
+    if titre and titre.lower() != langue.lower():
+        bouts.append(titre)
+    if m.get("Type") == "Audio":
+        bouts.append(" ".join(x for x in ((m.get("Codec") or "").upper(), m.get("ChannelLayout") or "") if x))
+    else:
+        if m.get("IsForced") and "forc" not in titre.lower():
+            bouts.append("forcés")
+        if m.get("IsHearingImpaired") and "sdh" not in titre.lower():
+            bouts.append("SDH")
+        bouts.append((m.get("Codec") or "").upper().replace("SUBRIP", "SRT").replace("PGSSUB", "PGS"))
+    return " · ".join(b for b in bouts if b) or f"Piste {m['Index']}"
+
+
+def pistes():
+    vide = {"audio": [], "soustitres": []}
+    if not JELLYFIN_CLE:
+        return {**vide, "erreur": "Clé Jellyfin absente du service telecommande-tv"}
+    try:
+        s = session_jellyfin()
+    except Exception as e:
+        return {**vide, "erreur": erreur_jellyfin(e)}
+    if not s:
+        return vide
+    flux = s["NowPlayingItem"].get("MediaStreams") or []
+    etat_lecture = s.get("PlayState") or {}
+
+    def liste(genre):
+        return [{"index": m["Index"], "nom": nom_piste(m)} for m in flux if m.get("Type") == genre]
+
+    audio, st = liste("Audio"), liste("Subtitle")
+    a, t = etat_lecture.get("AudioStreamIndex"), etat_lecture.get("SubtitleStreamIndex")
+    if audio and a not in [p["index"] for p in audio]:
+        a = audio[0]["index"]
+    if t not in [p["index"] for p in st]:
+        t = -1
+    return {"audio": audio, "audio_actuel": a,
+            "soustitres": ([{"index": -1, "nom": "Sans sous-titres"}] + st) if st else [], "soustitres_actuel": t}
+
+
+def changer_piste(genre, index):
+    try:
+        s = session_jellyfin()
+        if not s:
+            return False, "Aucune lecture Jellyfin en cours"
+        jellyfin("POST", f"/Sessions/{s['Id']}/Command",
+                 {"Name": COMMANDES_PISTE[genre], "Arguments": {"Index": str(index)}})
+        return True, ""
+    except Exception as e:
+        return False, erreur_jellyfin(e)
 
 
 def nas_bouton(route):
@@ -450,6 +593,17 @@ class H(http.server.BaseHTTPRequestHandler):
             if mac != "aucune" and not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", mac):
                 return self._rep(400, b'{"erreur":"adresse invalide"}', "application/json")
             return self._rep(200, json.dumps(assistant("fr.nomacast.CONNECTER", mac)).encode(), "application/json")
+
+        if p == "/pistes":
+            return self._rep(200, json.dumps(pistes()).encode(), "application/json")
+
+        if p.startswith("/piste/"):
+            genre = p[len("/piste/"):]
+            if genre not in COMMANDES_PISTE:
+                return self._rep(404)
+            if not re.fullmatch(r"-1|[0-9]{1,3}", corps.strip()):
+                return self._rep(400, "piste invalide".encode())
+            return self._ok(*changer_piste(genre, int(corps)))
 
         if p == "/parametres":
             try:

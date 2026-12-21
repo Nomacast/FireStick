@@ -13,12 +13,15 @@ Micro-appli Android qui affiche en plein écran la télécommande web servie par
 - Croix : appui, maintien (répétition) ou glissement.
 - Accueil → Projectivy ; raccourcis Jellyfin, SmartTube, Moonlight.
 - Bluetooth : appui = on/off, appui long = réglages Bluetooth (via nas-bouton). Paramètres via nas-bouton.
+- Menus **Audio** et **Sous-titres** : pistes de la vidéo en cours dans l'appli Jellyfin du Fire Stick (API Jellyfin, commandes `SetAudioStreamIndex` / `SetSubtitleStreamIndex`). Grisés hors lecture Jellyfin.
 
 ## Serveur sur le NAS
 ```
 sudo curl -fsSL -o /usr/local/bin/telecommande-tv.py https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
 sudo systemctl restart telecommande-tv
 ```
+
+Les menus Audio / Sous-titres ont besoin de `JELLYFIN_CLE` (et `JELLYFIN_URL`, par défaut `http://127.0.0.1:8096`) dans l'environnement du service, par exemple avec un `EnvironmentFile=`. La clé ne va jamais dans ce dépôt.
 
 La clé de signature `app/firestick.jks` est volontairement dans le dépôt pour que les mises à jour s'installent par-dessus ; appli à usage perso uniquement.
 
