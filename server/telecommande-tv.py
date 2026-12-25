@@ -6,9 +6,9 @@ Installation / mise à jour sur le NAS :
     https://raw.githubusercontent.com/Nomacast/FireStick/main/server/telecommande-tv.py
   sudo systemctl restart telecommande-tv
 
-Menus Audio / Sous-titres : JELLYFIN_CLE (clé API) et JELLYFIN_URL, lues dans l'environnement du service.
+Menus Audio / Sous-titres et barre de temps : JELLYFIN_CLE (clé API) et JELLYFIN_URL, lues dans l'environnement du service.
 """
-import http.server, json, os, re, subprocess, threading, time, urllib.request
+import datetime, http.server, json, os, re, subprocess, threading, time, urllib.request
 
 FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
@@ -23,7 +23,8 @@ JELLYFIN_CLE = os.environ.get("JELLYFIN_CLE", "")
 # Applis lancées directement (premier paquet installé trouvé)
 APPLIS = {
     "jellyfin": ["org.jellyfin.androidtv"],
-    "smarttube": ["com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv"],
+    "smarttube": ["org.smarttube.stable", "org.smarttube.beta", "app.smarttube.fdroid",
+                  "com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv"],
     "moonlight": ["com.limelight"],
 }
 
@@ -60,7 +61,12 @@ def shell(*cmd):
                     return True, sortie
             except Exception as e:
                 sortie = str(e)
-            reconnecter()
+            try:
+                reconnecter()
+            except Exception:
+                pass
+        if re.search(r"timed out|offline|not found|no devices|unauthorized|refused|No route", sortie) and "inaccessible" not in sortie:
+            sortie = "le Fire Stick ne répond pas"
         return False, sortie
 
 
@@ -131,7 +137,7 @@ html,body{height:100%;margin:0}
 body{background:radial-gradient(130% 90% at 50% 0%,#1f2029 0%,var(--bg) 62%) fixed;color:var(--txt);
  font:15px system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;
  user-select:none;-webkit-user-select:none;overflow-y:auto}
-.wrap{margin:auto;display:flex;flex-direction:column;align-items:center;gap:20px;width:100%;max-width:340px;padding:16px 20px 24px}
+.wrap{margin:auto;display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:340px;padding:12px 20px 16px}
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .08s}
 .barre{display:flex;align-items:center;justify-content:space-between;width:100%}
 .statut{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);background:var(--btn);padding:8px 14px 8px 12px;border-radius:20px}
@@ -181,6 +187,16 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  background-position:right 6px center,right 1px center;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 .sel select:disabled{color:var(--mut);opacity:1}
 .sel select option{background:#1b1c22;color:var(--txt)}
+.temps{width:100%;margin-bottom:-8px}
+.temps.off{opacity:.35}
+.temps input{display:block;width:100%;height:36px;margin:0;background:none;appearance:none;-webkit-appearance:none;outline:none;touch-action:pan-y}
+.temps input::-webkit-slider-runnable-track{height:6px;border-radius:3px;
+ background:linear-gradient(to right,var(--acc) var(--p,0%),#33343e var(--p,0%))}
+.temps input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--acc);
+ border:0;box-shadow:0 2px 8px rgba(0,0,0,.6)}
+.temps.off input::-webkit-slider-thumb{visibility:hidden}
+.temps div{display:flex;justify-content:space-between;align-items:center;height:24px;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.temps.vise #pos{color:var(--acc);font-size:20px;font-weight:700}
 #msg{min-height:18px;font-size:13px;color:#ff6b5e;text-align:center;margin-top:-8px}
 </style></head><body><div class="wrap">
 <div class="barre">
@@ -202,6 +218,10 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
 </div>
 <div class="pill">
  <button data-app="jellyfin">Jellyfin</button><button data-app="smarttube">SmartTube</button><button data-app="moonlight">Moonlight</button>
+</div>
+<div class="temps off" id="temps">
+ <input type="range" id="bar" min="0" max="1" value="0" step="1" aria-label="Position dans la vidéo" disabled>
+ <div><span id="pos">--:--</span><span id="dur">--:--</span></div>
 </div>
 <div class="pill"><button data-k="recul">@recul@</button><button data-k="lecture">@lecture@</button><button data-k="avance">@avance@</button></div>
 <div class="bas">
@@ -326,16 +346,55 @@ function remplir(m,liste,actuel){
   }
   m.el.value=String(actuel);
 }
+/* Barre de temps : on glisse, la vidéo saute quand on relâche */
+const tps=document.getElementById('temps'),bar=document.getElementById('bar'),
+      posEl=document.getElementById('pos'),durEl=document.getElementById('dur');
+let tl=null,vise=false,saut=null;   /* tl = dernier temps connu, saut = cible pas encore confirmée */
+function hms(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');
+  return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x;}
+function posActuelle(){return Math.min(tl.duree,tl.position+(tl.pause?0:(Date.now()-tl.t)/1000));}
+function dessinerTemps(){
+  const actif=!!(tl&&tl.duree);
+  tps.classList.toggle('off',!actif);bar.disabled=!actif;
+  if(!actif){bar.value=0;bar.style.setProperty('--p','0%');posEl.textContent=durEl.textContent='--:--';return;}
+  if(+bar.max!==tl.duree)bar.max=tl.duree;
+  if(!vise)bar.value=posActuelle();
+  bar.style.setProperty('--p',(100*bar.value/tl.duree)+'%');
+  posEl.textContent=hms(+bar.value);durEl.textContent=hms(tl.duree);
+}
+function majTemps(t){
+  if(!t||(tl&&t.media!==tl.media)){vise=false;saut=null;tps.classList.remove('vise');}
+  if(t&&saut){
+    const attendu=saut.v+(t.pause?0:(Date.now()-saut.t)/1000);
+    if(Math.abs(t.position-attendu)>15&&Date.now()-saut.t<20000)return;   /* Jellyfin annonce encore l'ancienne position */
+    saut=null;
+  }
+  tl=t?{...t,t:Date.now()}:null;dessinerTemps();
+}
+function finVise(){vise=false;tps.classList.remove('vise');}
+bar.addEventListener('input',()=>{vise=true;tps.classList.add('vise');dessinerTemps();});
+bar.addEventListener('change',()=>{
+  finVise();if(!tl)return;
+  vib();const v=+bar.value,a=saut={v:v,t:Infinity};
+  tl={...tl,position:v,t:Date.now()};dessinerTemps();
+  const lent=setTimeout(()=>msg('Reconnexion de Jellyfin, le film reprend dans 20 à 40 s…'),2500);
+  post('/position',String(v)).then(ok=>{clearTimeout(lent);a.t=Date.now();if(!ok&&saut===a){saut=null;chargerPistes();}});
+});
+bar.addEventListener('pointercancel',()=>{finVise();dessinerTemps();});
+setInterval(()=>{if(!document.hidden&&tl&&!vise)dessinerTemps();},1000);
 function chargerPistes(){
   fetch('/pistes',{method:'POST',headers:{'X-Jeton':j||''}}).then(r=>r.json()).then(d=>{
     if((d.erreur||'')!==pistesErr){pistesErr=d.erreur||'';msg(pistesErr);}
+    majTemps(d.temps);
     remplir(PISTES.audio,d.audio||[],d.audio_actuel);
     remplir(PISTES.soustitres,d.soustitres||[],d.soustitres_actuel);
   }).catch(()=>{});
 }
 Object.entries(PISTES).forEach(([type,m])=>m.el.addEventListener('change',()=>{
-  vib();const a=m.attente={v:m.el.value,t:Date.now()};
-  post('/piste/'+type,a.v).then(ok=>{if(!ok&&m.attente===a){m.attente=null;chargerPistes();}});
+  vib();const a=m.attente={v:m.el.value,t:Infinity};
+  /* réponse lente = l'appli Jellyfin avait perdu la liaison, le serveur la relance */
+  const lent=setTimeout(()=>msg('Reconnexion de Jellyfin, le film reprend dans 20 à 40 s…'),2500);
+  post('/piste/'+type,a.v).then(ok=>{clearTimeout(lent);a.t=Date.now();if(!ok&&m.attente===a){m.attente=null;chargerPistes();}});
 }));
 chargerPistes();setInterval(()=>{if(!document.hidden)chargerPistes();},4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)chargerPistes();});
@@ -484,20 +543,126 @@ def pistes():
         a = audio[0]["index"]
     if t not in [p["index"] for p in st]:
         t = -1
-    return {"audio": audio, "audio_actuel": a,
+    return {"temps": temps_lecture(s), "audio": audio, "audio_actuel": a,
             "soustitres": ([{"index": -1, "nom": "Sans sous-titres"}] + st) if st else [], "soustitres_actuel": t}
 
 
-def changer_piste(genre, index):
+CMD_APPLI = ("c=$(cmd package resolve-activity --brief -c android.intent.category.LEANBACK_LAUNCHER {0} | tail -n1); "
+             'am force-stop {0}; sleep 1; am start -n "$c"')
+_reprise = threading.Lock()
+
+
+def envoyer_piste(s, genre, index):
+    jellyfin("POST", f"/Sessions/{s['Id']}/Command",
+             {"Name": COMMANDES_PISTE[genre], "Arguments": {"Index": str(index)}})
+
+
+def attendre(test, duree, pas=1):
+    fin = time.time() + duree
+    while time.time() < fin:
+        time.sleep(pas)
+        try:
+            v = test()
+        except Exception:
+            v = None
+        if v:
+            return v
+    return None
+
+
+def reprendre_lecture(s, genre=None, index=None, position=None):
+    """L'appli Jellyfin a perdu sa liaison avec le serveur (elle lit la vidéo mais ne reçoit plus les commandes).
+    On la relance, on reprend le film (au même endroit, ou à `position` en ticks), puis on remet les pistes."""
+    etat_lecture, ident = s.get("PlayState") or {}, s["Id"]
+    film = etat_lecture.get("MediaSourceId") or s["NowPlayingItem"]["Id"]
+    if position is None:
+        position = max(0, (etat_lecture.get("PositionTicks") or 0) - 50_000_000)   # 5 s avant
+    voulu = {"audio": etat_lecture.get("AudioStreamIndex"), "soustitres": etat_lecture.get("SubtitleStreamIndex")}
+    if genre:
+        voulu[genre] = index
+    vu_a = s.get("LastPlaybackCheckIn")
+
+    def lire():
+        return next((x for x in jellyfin("GET", "/Sessions") if x["Id"] == ident), None)
+
+    ok, sortie = shell(CMD_APPLI.format(APPLIS["jellyfin"][0]))
+    if not ok:
+        return False, sortie
+    if not attendre(lambda: (lire() or {}).get("SupportsRemoteControl"), 40):
+        return False, "Jellyfin relancé, mais toujours injoignable : relance le film à la main"
+    time.sleep(2)   # le temps que l'accueil s'affiche
+    jellyfin("POST", f"/Sessions/{ident}/Playing?playCommand=PlayNow&itemIds={film}&startPositionTicks={position}")
+
+    def en_lecture():
+        x = lire() or {}
+        return x if x.get("NowPlayingItem") and x.get("LastPlaybackCheckIn") != vu_a else None
+
+    if not attendre(en_lecture, 40):
+        return False, "Jellyfin relancé, mais le film n'a pas repris : relance-le à la main"
+
+    def pistes_en_place():
+        x = en_lecture()
+        if not x:
+            return False
+        etat_x = x.get("PlayState") or {}
+        for g, cle in (("audio", "AudioStreamIndex"), ("soustitres", "SubtitleStreamIndex")):
+            v = -1 if voulu[g] is None and g == "soustitres" else voulu[g]
+            a = etat_x.get(cle)
+            if v is not None and v != (-1 if a is None and g == "soustitres" else a):
+                envoyer_piste(x, g, v)
+                return False      # une piste à la fois : l'appli relance parfois la vidéo
+        return True
+
+    if not attendre(pistes_en_place, 45, 5):
+        return False, "Film repris, mais la piste n'a pas changé"
+    return True, ""
+
+
+def commander_lecture(envoyer, **reprise):
+    """Envoie une commande à la vidéo en cours ; si l'appli a perdu la liaison, relance le film."""
     try:
         s = session_jellyfin()
         if not s:
             return False, "Aucune lecture Jellyfin en cours"
-        jellyfin("POST", f"/Sessions/{s['Id']}/Command",
-                 {"Name": COMMANDES_PISTE[genre], "Arguments": {"Index": str(index)}})
-        return True, ""
+        if s.get("SupportsRemoteControl") is not False:
+            envoyer(s)
+            return True, ""
+        if not _reprise.acquire(blocking=False):
+            return False, "Reconnexion de Jellyfin déjà en cours"
+        try:
+            return reprendre_lecture(s, **reprise)
+        finally:
+            _reprise.release()
     except Exception as e:
         return False, erreur_jellyfin(e)
+
+
+def changer_piste(genre, index):
+    return commander_lecture(lambda s: envoyer_piste(s, genre, index), genre=genre, index=index)
+
+
+def aller_a(secondes):
+    ticks = secondes * 10_000_000
+    return commander_lecture(
+        lambda s: jellyfin("POST", f"/Sessions/{s['Id']}/Playing/Seek?seekPositionTicks={ticks}"), position=ticks)
+
+
+def age(date):
+    """Secondes écoulées depuis une date Jellyfin (UTC, 7 décimales)."""
+    try:
+        d = datetime.datetime.strptime(date[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+        return min(20, max(0, time.time() - d.timestamp()))
+    except (TypeError, ValueError):
+        return 0
+
+
+def temps_lecture(s):
+    """Position et durée en secondes, position avancée depuis le dernier rapport de l'appli."""
+    e = s.get("PlayState") or {}
+    duree = (s["NowPlayingItem"].get("RunTimeTicks") or 0) / 1e7
+    pause = bool(e.get("IsPaused"))
+    pos = (e.get("PositionTicks") or 0) / 1e7 + (0 if pause else age(s.get("LastPlaybackCheckIn")))
+    return {"position": round(min(pos, duree)), "duree": round(duree), "pause": pause, "media": s["NowPlayingItem"]["Id"]}
 
 
 def nas_bouton(route):
@@ -600,6 +765,11 @@ class H(http.server.BaseHTTPRequestHandler):
             if not re.fullmatch(r"-1|[0-9]{1,3}", corps.strip()):
                 return self._rep(400, "piste invalide".encode())
             return self._ok(*changer_piste(genre, int(corps)))
+
+        if p == "/position":
+            if not re.fullmatch(r"[0-9]{1,6}", corps.strip()):
+                return self._rep(400, "position invalide".encode())
+            return self._ok(*aller_a(int(corps)))
 
         if p == "/parametres":
             try:
