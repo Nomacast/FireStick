@@ -14,7 +14,7 @@ Micro-appli Android qui affiche en plein écran la télécommande web servie par
 - Accueil → Projectivy ; raccourcis Jellyfin, SmartTube, Moonlight.
 - Bluetooth : appui = on/off, appui long = réglages Bluetooth (via nas-bouton). Paramètres via nas-bouton.
 - Menus **Audio** et **Sous-titres** : pistes de la vidéo en cours dans l'appli Jellyfin du Fire Stick (API Jellyfin, commandes `SetAudioStreamIndex` / `SetSubtitleStreamIndex`). Grisés hors lecture Jellyfin.
-- **Barre de temps** : position dans la vidéo Jellyfin en cours ; on glisse et la vidéo saute au moment choisi (`POST /position`, en secondes). Grisée hors lecture Jellyfin.
+- **Barre de temps** : position dans la vidéo Jellyfin ou SmartTube en cours ; on glisse et la vidéo saute au moment choisi (`POST /position/jellyfin|smarttube`, en secondes). SmartTube passe par la session multimédia d'Android (`dumpsys media_session` + `server/lecture/`, embarqué dans le serveur). Grisée sinon, et pendant un direct.
 
 ## Serveur sur le NAS
 ```

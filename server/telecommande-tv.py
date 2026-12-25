@@ -8,7 +8,7 @@ Installation / mise à jour sur le NAS :
 
 Menus Audio / Sous-titres et barre de temps : JELLYFIN_CLE (clé API) et JELLYFIN_URL, lues dans l'environnement du service.
 """
-import datetime, http.server, json, os, re, subprocess, threading, time, urllib.request
+import datetime, hashlib, http.server, json, os, re, subprocess, threading, time, urllib.request
 
 FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
@@ -137,7 +137,7 @@ html,body{height:100%;margin:0}
 body{background:radial-gradient(130% 90% at 50% 0%,#1f2029 0%,var(--bg) 62%) fixed;color:var(--txt);
  font:15px system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;
  user-select:none;-webkit-user-select:none;overflow-y:auto}
-.wrap{margin:auto;display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:340px;padding:12px 20px 16px}
+.wrap{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:340px;padding:46px 20px 6px}
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .08s}
 .barre{display:flex;align-items:center;justify-content:space-between;width:100%}
 .statut{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);background:var(--btn);padding:8px 14px 8px 12px;border-radius:20px}
@@ -158,7 +158,6 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  background:radial-gradient(circle at 50% 28%,#383944,#1d1e25);color:var(--txt);font-weight:700;font-size:17px;letter-spacing:.1em;
  box-shadow:0 8px 18px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.09);transition:transform .08s}
 .ok.on{background:var(--acc);color:#141414;transform:scale(.95)}
-.astuce{font-size:12px;color:#5d5e68;margin-top:-12px}
 .row{display:flex;gap:22px;justify-content:center}
 .r{width:60px;height:60px;border-radius:50%;border:0;background:var(--btn);color:var(--txt);display:flex;align-items:center;justify-content:center;
  box-shadow:0 8px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);transition:transform .08s}
@@ -189,7 +188,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
 .sel select option{background:#1b1c22;color:var(--txt)}
 .temps{width:100%;margin-bottom:-8px}
 .temps.off{opacity:.35}
-.temps input{display:block;width:100%;height:36px;margin:0;background:none;appearance:none;-webkit-appearance:none;outline:none;touch-action:pan-y}
+.temps input{display:block;width:100%;height:28px;margin:0;background:none;appearance:none;-webkit-appearance:none;outline:none;touch-action:pan-y}
 .temps input::-webkit-slider-runnable-track{height:6px;border-radius:3px;
  background:linear-gradient(to right,var(--acc) var(--p,0%),#33343e var(--p,0%))}
 .temps input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--acc);
@@ -210,7 +209,6 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
  <div class="f d" data-p="droite">@droite@</div>
  <div class="f b" data-p="bas">@bas@</div>
 </div>
-<div class="astuce">Glisse sur le cercle pour naviguer</div>
 <div class="row">
  <button class="r" data-k="retour">@retour@</button>
  <button class="r" data-k="accueil">@accueil@</button>
@@ -377,8 +375,8 @@ bar.addEventListener('change',()=>{
   finVise();if(!tl)return;
   vib();const v=+bar.value,a=saut={v:v,t:Infinity};
   tl={...tl,position:v,t:Date.now()};dessinerTemps();
-  const lent=setTimeout(()=>msg('Reconnexion de Jellyfin, le film reprend dans 20 à 40 s…'),2500);
-  post('/position',String(v)).then(ok=>{clearTimeout(lent);a.t=Date.now();if(!ok&&saut===a){saut=null;chargerPistes();}});
+  const lent=setTimeout(()=>msg(tl&&tl.source==='jellyfin'?'Reconnexion de Jellyfin, le film reprend dans 20 à 40 s…':'Saut en cours…'),2500);
+  post('/position/'+tl.source,String(v)).then(ok=>{clearTimeout(lent);a.t=Date.now();if(!ok&&saut===a){saut=null;chargerPistes();}});
 });
 bar.addEventListener('pointercancel',()=>{finVise();dessinerTemps();});
 setInterval(()=>{if(!document.hidden&&tl&&!vise)dessinerTemps();},1000);
@@ -662,7 +660,91 @@ def temps_lecture(s):
     duree = (s["NowPlayingItem"].get("RunTimeTicks") or 0) / 1e7
     pause = bool(e.get("IsPaused"))
     pos = (e.get("PositionTicks") or 0) / 1e7 + (0 if pause else age(s.get("LastPlaybackCheckIn")))
-    return {"position": round(min(pos, duree)), "duree": round(duree), "pause": pause, "media": s["NowPlayingItem"]["Id"]}
+    return {"position": round(min(pos, duree)), "duree": round(duree), "pause": pause, "media": s["NowPlayingItem"]["Id"],
+            "source": "jellyfin", "frais": age(s.get("LastPlaybackCheckIn")) < 20}
+
+
+# ---------- SmartTube : position et saut par la session multimédia d'Android ----------
+
+# server/lecture/Lecture.java compilé (construire.sh), copié sur le Fire Stick au premier usage
+LECTURE_DEX = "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RVVSPQAVRVJSRVVSPWF1Y3VuZSBsZWN0dXJlAAFJAAFKAAJKTAABTAACTEoAAkxMAAtMTGVjdHVyZSQxOwAJTExlY3R1cmU7ABxMYW5kcm9pZC9hcHAvQWN0aXZpdHlUaHJlYWQ7ABlMYW5kcm9pZC9hcHAvQ29udGV4dEltcGw7AB9MYW5kcm9pZC9jb250ZW50L0NvbXBvbmVudE5hbWU7ABlMYW5kcm9pZC9jb250ZW50L0NvbnRleHQ7ACBMYW5kcm9pZC9jb250ZW50L0NvbnRleHRXcmFwcGVyOwAdTGFuZHJvaWQvbWVkaWEvTWVkaWFNZXRhZGF0YTsAOUxhbmRyb2lkL21lZGlhL3Nlc3Npb24vTWVkaWFDb250cm9sbGVyJFRyYW5zcG9ydENvbnRyb2xzOwAnTGFuZHJvaWQvbWVkaWEvc2Vzc2lvbi9NZWRpYUNvbnRyb2xsZXI7ACpMYW5kcm9pZC9tZWRpYS9zZXNzaW9uL01lZGlhU2Vzc2lvbiRUb2tlbjsAK0xhbmRyb2lkL21lZGlhL3Nlc3Npb24vTWVkaWFTZXNzaW9uTWFuYWdlcjsAJUxhbmRyb2lkL21lZGlhL3Nlc3Npb24vUGxheWJhY2tTdGF0ZTsAE0xhbmRyb2lkL29zL0xvb3BlcjsAI0xkYWx2aWsvYW5ub3RhdGlvbi9FbmNsb3NpbmdNZXRob2Q7AB5MZGFsdmlrL2Fubm90YXRpb24vSW5uZXJDbGFzczsADExlY3R1cmUuamF2YQAVTGphdmEvaW8vUHJpbnRTdHJlYW07ABBMamF2YS9sYW5nL0xvbmc7ABJMamF2YS9sYW5nL09iamVjdDsAEkxqYXZhL2xhbmcvU3RyaW5nOwAZTGphdmEvbGFuZy9TdHJpbmdCdWlsZGVyOwASTGphdmEvbGFuZy9TeXN0ZW07ABRMamF2YS91dGlsL0l0ZXJhdG9yOwAQTGphdmEvdXRpbC9MaXN0OwABVgACVkkAAlZKAAJWTAADVkxMAAFaAAJaTAATW0xqYXZhL2xhbmcvU3RyaW5nOwALYWNjZXNzRmxhZ3MAH2FuZHJvaWQubWVkaWEubWV0YWRhdGEuRFVSQVRJT04ABmFwcGVuZAARY29tLmFuZHJvaWQuc2hlbGwABmVxdWFscwAEZXhpdAAFZmFpcmUABWZsdXNoABFnZXRBY3RpdmVTZXNzaW9ucwAHZ2V0TG9uZwALZ2V0TWV0YWRhdGEAEGdldE9wUGFja2FnZU5hbWUADmdldFBhY2thZ2VOYW1lABBnZXRQbGF5YmFja1N0YXRlAA9nZXRTZXNzaW9uVG9rZW4ACGdldFN0YXRlABBnZXRTeXN0ZW1Db250ZXh0ABBnZXRTeXN0ZW1TZXJ2aWNlABRnZXRUcmFuc3BvcnRDb250cm9scwAHaGFzTmV4dAAIaXRlcmF0b3IABG1haW4ADW1lZGlhX3Nlc3Npb24ABG5hbWUABG5leHQAA291dAAJcGFyc2VMb25nABFwcmVwYXJlTWFpbkxvb3BlcgAHcHJpbnRsbgAGc2Vla1RvAApzeXN0ZW1NYWluAAh0b1N0cmluZwAFdmFsdWUAaH5+RDh7ImJhY2tlbmQiOiJkZXgiLCJjb21waWxhdGlvbi1tb2RlIjoicmVsZWFzZSIsImhhcy1jaGVja3N1bXMiOmZhbHNlLCJtaW4tYXBpIjoyOCwidmVyc2lvbiI6IjguNS4zNSJ9AAIQAUsaBAIRAisEAEIeAAABAgCAgATMCQEBnAkBAbQJAAADAAOBgASIDAEK5AkBCaAMAAIAAAAxDAAANwwAAGQMAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAEAAAAAAAAAAQAAAE0AAABwAAAAAgAAAB0AAACkAQAAAwAAABkAAAAYAgAABAAAAAEAAABEAwAABQAAACIAAABMAwAABgAAAAIAAABcBAAAASAAAAYAAACcBAAAAyAAAAYAAACDBgAAARAAAAgAAAC0BgAAAiAAAE0AAAD0BgAABCAAAAIAAAAxDAAAACAAAAIAAAA/DAAAAxAAAAEAAABkDAAABiAAAAEAAABwDAAAABAAAAEAAACADAAA"
+_duree = {"cle": None, "ms": 0, "t": 0}
+
+
+def lecture_android(paquet, ms=None):
+    """Durée de la vidéo en cours dans l'appli (ms), après un saut à la position `ms` si elle est donnée."""
+    f = f"/data/local/tmp/lecture-{hashlib.md5(LECTURE_DEX.encode()).hexdigest()[:8]}.dex"
+    r = adb("shell", f"[ -s {f} ] || {{ echo {LECTURE_DEX} | base64 -d > {f}.tmp && mv {f}.tmp {f}; }}; "
+                     f"CLASSPATH={f} app_process / Lecture {paquet}" + ("" if ms is None else f" {ms}"), timeout=12)
+    m = re.search(r"DUREE=(-?\d+)", r.stdout)
+    if not m:
+        e = re.search(r"ERREUR=(.*)", r.stdout)
+        raise RuntimeError(e[1] if e else (r.stdout + r.stderr).strip()[-200:] or "pas de réponse")
+    return int(m[1])
+
+
+def session_smarttube():
+    """(paquet, titre, position s, en pause) de la vidéo ouverte dans SmartTube, sinon None."""
+    if etat()["tv"] != "allume":
+        return None
+    sortie = adb("shell", "dumpsys media_session; echo UPTIME=$(cut -d' ' -f1 /proc/uptime)", timeout=4).stdout
+    up = re.search(r"UPTIME=([\d.]+)", sortie)
+    for bloc in re.split(r"\n(?=\s+package=)", sortie)[1:]:
+        paquet = re.match(r"\s*package=(\S+)", bloc)[1]
+        e = re.search(r"state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(-?\d+).*?speed=([\d.]+), updated=(\d+)", bloc)
+        if paquet not in APPLIS["smarttube"] or "active=true" not in bloc or not e or int(e[1]) not in (2, 3, 6):
+            continue
+        pos = int(e[2])
+        if e[1] == "3" and up:
+            pos += max(0, float(up[1]) * 1000 - int(e[4])) * float(e[3])
+        titre = re.search(r"metadata: ?(.*)", bloc)
+        return paquet, titre[1] if titre else "", max(0, pos) / 1000, e[1] == "2"
+    return None
+
+
+def temps_smarttube():
+    try:
+        s = session_smarttube()
+        if not s:
+            return None
+        paquet, titre, pos, pause = s
+        # Durée demandée une fois par vidéo (puis toutes les 10 s tant qu'elle est inconnue)
+        if _duree["cle"] != titre or (_duree["ms"] <= 0 and time.time() - _duree["t"] > 10):
+            _duree.update(cle=titre, ms=0, t=time.time())
+            _duree["ms"] = lecture_android(paquet)
+    except subprocess.TimeoutExpired:
+        return None
+    except Exception as e:
+        return {"erreur": f"SmartTube : {e}"}
+    if _duree["ms"] <= 0:
+        return None      # direct, ou vidéo pas encore chargée
+    duree = _duree["ms"] / 1000
+    return {"position": round(min(pos, duree)), "duree": round(duree), "pause": pause, "media": titre, "source": "smarttube"}
+
+
+def aller_a_smarttube(secondes):
+    try:
+        s = session_smarttube()
+        if not s:
+            return False, "Aucune lecture SmartTube en cours"
+        lecture_android(s[0], secondes * 1000)
+        return True, ""
+    except Exception as e:
+        return False, f"SmartTube : {e}"
+
+
+def en_cours():
+    """Pistes et temps de la vidéo en cours : Jellyfin, sinon SmartTube."""
+    d = pistes()
+    t = d.get("temps")
+    if t and not t["pause"] and t.pop("frais"):
+        return d
+    st = temps_smarttube()
+    if not st or (t and st.get("pause", True)):
+        return d
+    if "erreur" in st:
+        return {**d, "erreur": d.get("erreur") or st["erreur"]}
+    return {"audio": [], "soustitres": [], "temps": st, **({"erreur": d["erreur"]} if "erreur" in d else {})}
 
 
 def nas_bouton(route):
@@ -756,7 +838,7 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._rep(200, json.dumps(assistant("fr.nomacast.CONNECTER", mac)).encode(), "application/json")
 
         if p == "/pistes":
-            return self._rep(200, json.dumps(pistes()).encode(), "application/json")
+            return self._rep(200, json.dumps(en_cours()).encode(), "application/json")
 
         if p.startswith("/piste/"):
             genre = p[len("/piste/"):]
@@ -766,10 +848,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self._rep(400, "piste invalide".encode())
             return self._ok(*changer_piste(genre, int(corps)))
 
-        if p == "/position":
+        if p in ("/position/jellyfin", "/position/smarttube"):
             if not re.fullmatch(r"[0-9]{1,6}", corps.strip()):
                 return self._rep(400, "position invalide".encode())
-            return self._ok(*aller_a(int(corps)))
+            return self._ok(*(aller_a if p.endswith("jellyfin") else aller_a_smarttube)(int(corps)))
 
         if p == "/parametres":
             try:
