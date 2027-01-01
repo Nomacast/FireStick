@@ -13,7 +13,6 @@ import datetime, hashlib, http.server, json, os, re, subprocess, threading, time
 FIRESTICK = os.environ.get("FIRESTICK", "192.168.1.127:5555")
 PORT = int(os.environ.get("PORT", "8110"))
 JETON = os.environ.get("JETON", "")
-NAS_BOUTON = os.environ.get("NAS_BOUTON", "http://100.67.8.41:8095")
 BT_CLAVIER = os.environ.get("BT_CLAVIER", "http://127.0.0.1:8111")  # réveil Bluetooth (bt-clavier.py)
 LANCEUR = os.environ.get("LANCEUR", "com.spocky.projengmenu/.ui.home.MainActivity")  # Projectivy
 
@@ -229,7 +228,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.1;stroke
 <div class="txt"><input id="t" placeholder="Texte à envoyer" enterkeyhint="send"><button id="env">@envoyer@</button></div>
 <div class="bas">
  <button class="c" id="reg">@reglages@<span>Paramètres</span></button>
- <label class="c sel">@enceinte@<select id="enc"><option value="aucune">Aucune enceinte</option></select></label>
+ <label class="c sel">@enceinte@<select id="enc"><option value="aucune">Aucune enceinte</option><option value="ajouter">+ Ajouter une enceinte…</option></select></label>
 </div>
 <div id="msg"></div>
 </div>
@@ -301,25 +300,52 @@ champ.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();envo
 
 /* Enceinte Bluetooth */
 const enc=document.getElementById('enc');
-let encOcc=false;
-function chargerEnceintes(){
-  if(encOcc)return;
-  fetch('/enceintes',{method:'POST',headers:{'X-Jeton':j||''}}).then(r=>r.json()).then(d=>{
-    if(d.erreur){return;}
-    const choix=(d.enceintes||[]).find(e=>e.connectee||e.connexion);
-    enc.innerHTML='<option value="aucune">Aucune enceinte</option>'+
-      (d.enceintes||[]).map(e=>'<option value="'+e.mac+'">'+e.nom.replace(/</g,'&lt;')+'</option>').join('');
-    enc.value=choix?choix.mac:'aucune';
-    enc.closest('.c').classList.toggle('actif',!!choix);
-  }).catch(()=>{});
-}
-enc.addEventListener('change',()=>{
-  vib();encOcc=true;msg(enc.value==='aucune'?'Déconnexion de l’enceinte…':'Connexion à '+enc.options[enc.selectedIndex].text+'…');
-  fetch('/enceinte',{method:'POST',headers:{'X-Jeton':j||''},body:enc.value}).then(r=>r.json()).then(d=>{
+let encOcc=false,encVal='aucune',encMacs=null,ajout=null;
+function choisirEnceinte(mac,nom){
+  encOcc=true;msg(mac==='aucune'?'Déconnexion de l’enceinte…':'Connexion à '+nom+'…');
+  return fetch('/enceinte',{method:'POST',headers:{'X-Jeton':j||''},body:mac}).then(r=>r.json()).then(d=>{
     encOcc=false;
     if(d.erreur){msg('Enceinte : '+d.erreur);}else{msg('');}
     chargerEnceintes();
   }).catch(()=>{encOcc=false;msg('NAS injoignable');});
+}
+/* Ajout : ouvre la page Bluetooth de la télé, puis branche l'enceinte dès qu'elle est appairée (3 min) */
+function ajouterEnceinte(){
+  if(ajout){clearInterval(ajout.t);ajout=null;}
+  const connues=encMacs;
+  post('/enceinte/ajouter').then(ok=>{
+    if(!ok)return;
+    msg('Enceinte en mode appairage, puis « Ajouter » sur la télé');
+    if(!connues)return;
+    const a={connues:connues,fin:Date.now()+180000};
+    a.t=setInterval(()=>{
+      if(Date.now()>a.fin){clearInterval(a.t);if(ajout===a)ajout=null;return;}
+      if(!document.hidden)chargerEnceintes();
+    },5000);
+    ajout=a;
+  });
+}
+function chargerEnceintes(){
+  if(encOcc)return;
+  fetch('/enceintes',{method:'POST',headers:{'X-Jeton':j||''}}).then(r=>r.json()).then(d=>{
+    if(d.erreur||encOcc){return;}
+    encMacs=(d.enceintes||[]).map(e=>e.mac);
+    if(ajout){
+      const n=(d.enceintes||[]).find(e=>!ajout.connues.includes(e.mac));
+      if(n){clearInterval(ajout.t);ajout=null;choisirEnceinte(n.mac,n.nom);return;}
+    }
+    const choix=(d.enceintes||[]).find(e=>e.connectee||e.connexion);
+    enc.innerHTML='<option value="aucune">Aucune enceinte</option>'+
+      (d.enceintes||[]).map(e=>'<option value="'+e.mac+'">'+e.nom.replace(/</g,'&lt;')+'</option>').join('')+
+      '<option value="ajouter">+ Ajouter une enceinte…</option>';
+    enc.value=encVal=choix?choix.mac:'aucune';
+    enc.closest('.c').classList.toggle('actif',!!choix);
+  }).catch(()=>{});
+}
+enc.addEventListener('change',()=>{
+  vib();
+  if(enc.value==='ajouter'){enc.value=encVal;ajouterEnceinte();return;}
+  choisirEnceinte(enc.value,enc.options[enc.selectedIndex].text);
 });
 chargerEnceintes();setInterval(()=>{if(!document.hidden)chargerEnceintes();},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)chargerEnceintes();});
@@ -747,13 +773,6 @@ def en_cours():
     return {"audio": [], "soustitres": [], "temps": st, **({"erreur": d["erreur"]} if "erreur" in d else {})}
 
 
-def nas_bouton(route):
-    """Appelle une route du service nas-bouton (même jeton)."""
-    req = urllib.request.Request(NAS_BOUTON + route, data=b"", method="POST", headers={"X-Jeton": JETON})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        return r.status == 200
-
-
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -831,6 +850,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/enceintes":
             return self._rep(200, json.dumps(assistant("fr.nomacast.LISTE")).encode(), "application/json")
 
+        if p == "/enceinte/ajouter":
+            return self._ok(*shell("am", "start", "-a", "android.settings.BLUETOOTH_SETTINGS"))
+
         if p == "/enceinte":
             mac = corps.strip()
             if mac != "aucune" and not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", mac):
@@ -854,10 +876,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._ok(*(aller_a if p.endswith("jellyfin") else aller_a_smarttube)(int(corps)))
 
         if p == "/parametres":
-            try:
-                return self._ok(nas_bouton("/firestick-reglages"))
-            except Exception as e:
-                return self._ok(False, str(e))
+            # Direct (sans nas-bouton) : suit l'adresse FIRESTICK quand le Fire Stick change de réseau
+            return self._ok(*shell("am", "start", "-a", "android.settings.SETTINGS"))
 
         self._rep(404)
 
