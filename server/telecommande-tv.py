@@ -69,6 +69,24 @@ def shell(*cmd):
         return False, sortie
 
 
+# Pages des réglages Fire OS 8 : les actions android.settings.* n'y mènent pas
+# (BLUETOOTH_SETTINGS inconnue, SETTINGS renvoyée sur l'accueil Amazon). On essaie dans l'ordre.
+PAGE_BLUETOOTH = (
+    "-a com.amazon.device.settings.action.INPUT_DEVICES",
+    "-n com.amazon.tv.settings.v2/.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity",
+    "-a com.amazon.device.settings.action.HURLEY",
+)
+PAGE_PARAMETRES = (
+    "-n com.amazon.tv.launcher/.ui.MainSettingsActivity",
+    "-a android.settings.SETTINGS",
+)
+
+
+def ouvrir_page(choix):
+    essais = "; ".join(f'o=$(am start {c} 2>&1); case "$o" in *Error*|*Exception*) ;; *) exit 0;; esac' for c in choix)
+    return shell(essais + "; echo Error: page introuvable sur ce Fire Stick; exit 1")
+
+
 # ---------- État (pastille + Bluetooth), mis en cache 3 s ----------
 
 _etat = {"t": 0, "val": None}
@@ -851,7 +869,7 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._rep(200, json.dumps(assistant("fr.nomacast.LISTE")).encode(), "application/json")
 
         if p == "/enceinte/ajouter":
-            return self._ok(*shell("am", "start", "-a", "android.settings.BLUETOOTH_SETTINGS"))
+            return self._ok(*ouvrir_page(PAGE_BLUETOOTH))
 
         if p == "/enceinte":
             mac = corps.strip()
@@ -877,7 +895,7 @@ class H(http.server.BaseHTTPRequestHandler):
 
         if p == "/parametres":
             # Direct (sans nas-bouton) : suit l'adresse FIRESTICK quand le Fire Stick change de réseau
-            return self._ok(*shell("am", "start", "-a", "android.settings.SETTINGS"))
+            return self._ok(*ouvrir_page(PAGE_PARAMETRES))
 
         self._rep(404)
 
